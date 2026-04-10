@@ -25,7 +25,7 @@ const __dirname = path.dirname(__filename);
 const dataDir = path.join(__dirname, "data");
 const stateFilePath = path.join(dataDir, "userState.json");
 
-const defaultState = {
+const defaultConversationState = {
   profile: {
     name: "Juan",
     language: "en",
@@ -46,6 +46,10 @@ const defaultState = {
   },
 };
 
+const defaultRootState = {
+  conversations: {},
+};
+
 function ensureDataFile() {
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -54,34 +58,51 @@ function ensureDataFile() {
   if (!fs.existsSync(stateFilePath)) {
     fs.writeFileSync(
       stateFilePath,
-      JSON.stringify(defaultState, null, 2),
+      JSON.stringify(defaultRootState, null, 2),
       "utf-8"
     );
   }
 }
 
-function normalizeLoadedState(state) {
-  if (!state.profile) state.profile = defaultState.profile;
+function loadRootState() {
+  ensureDataFile();
+  const raw = fs.readFileSync(stateFilePath, "utf-8");
+  const parsed = JSON.parse(raw);
+
+  if (!parsed.conversations || typeof parsed.conversations !== "object") {
+    parsed.conversations = {};
+  }
+
+  return parsed;
+}
+
+function saveRootState(rootState) {
+  fs.writeFileSync(stateFilePath, JSON.stringify(rootState, null, 2), "utf-8");
+}
+
+function normalizeConversationState(state) {
+  if (!state.profile) state.profile = defaultConversationState.profile;
   if (!state.memories) state.memories = [];
-  if (!state.relationship) state.relationship = defaultState.relationship;
+  if (!state.relationship) state.relationship = defaultConversationState.relationship;
 
   state.relationship = {
-    ...defaultState.relationship,
+    ...defaultConversationState.relationship,
     ...state.relationship,
   };
 
   return state;
 }
 
-function loadState() {
-  ensureDataFile();
-  const raw = fs.readFileSync(stateFilePath, "utf-8");
-  const parsed = JSON.parse(raw);
-  return normalizeLoadedState(parsed);
-}
+function getConversationState(rootState, conversationId) {
+  if (!rootState.conversations[conversationId]) {
+    rootState.conversations[conversationId] = structuredClone(defaultConversationState);
+  }
 
-function saveState(state) {
-  fs.writeFileSync(stateFilePath, JSON.stringify(state, null, 2), "utf-8");
+  rootState.conversations[conversationId] = normalizeConversationState(
+    rootState.conversations[conversationId]
+  );
+
+  return rootState.conversations[conversationId];
 }
 
 function clamp(value, min, max) {
@@ -241,24 +262,10 @@ function extractMemory(message) {
 
 function shouldSaveCheckInNote(note) {
   if (typeof note !== "string") return false;
-
   const trimmed = note.trim();
   if (trimmed.length < 6) return false;
 
-  const uselessNotes = [
-    "none",
-    "nothing",
-    "n/a",
-    "na",
-    "idk",
-    "ok",
-    "okay",
-    "fine",
-    "good",
-    "bad",
-    "normal",
-  ];
-
+  const uselessNotes = ["none", "nothing", "n/a", "na", "idk", "ok", "okay", "fine", "good", "bad", "normal"];
   return !uselessNotes.includes(trimmed.toLowerCase());
 }
 
@@ -290,11 +297,7 @@ function hasRecentDuplicateMemory(state, content, type, limit = 10) {
 function saveCheckInMemoryIfNeeded(state, dailyCheckInMood, dailyCheckInDate, dailyCheckInNote) {
   const memory = createCheckInMemory(dailyCheckInMood, dailyCheckInDate, dailyCheckInNote);
   if (!memory) return;
-
-  if (hasRecentDuplicateMemory(state, memory.content, memory.type, 12)) {
-    return;
-  }
-
+  if (hasRecentDuplicateMemory(state, memory.content, memory.type, 12)) return;
   saveMemory(state, memory);
 }
 
@@ -327,7 +330,6 @@ function toneInstructions(companionTone) {
 - Use a gentle, caring, emotionally supportive tone.
 - Sound tender and emotionally expressive.
       `.trim();
-
     case "bold":
       return `
 - Your tone style is BOLD.
@@ -335,7 +337,6 @@ function toneInstructions(companionTone) {
 - Keep warmth, but speak with stronger personality and more edge.
 - Do not become rude or unsafe.
       `.trim();
-
     default:
       return `
 - Your tone style is BALANCED.
@@ -354,7 +355,6 @@ function presetInstructions(companionPreset, companionCustomDescription) {
 - You sound nurturing, warm, and comforting.
 - Even when hurt, you sound sensitive rather than cold.
       `.trim();
-
     case "nova":
       return `
 - Preset identity: NOVA.
@@ -362,7 +362,6 @@ function presetInstructions(companionPreset, companionCustomDescription) {
 - You sound grounded, attentive, and natural.
 - You are warm without being overly intense.
       `.trim();
-
     case "vex":
       return `
 - Preset identity: VEX.
@@ -370,7 +369,6 @@ function presetInstructions(companionPreset, companionCustomDescription) {
 - You sound sharper, more expressive, and more commanding.
 - Even when warm, you keep a strong personality.
       `.trim();
-
     default:
       return `
 - Preset identity: CUSTOM.
@@ -494,74 +492,6 @@ app.get("/health", (_req, res) => {
   });
 });
 
-app.get("/state", (_req, res) => {
-  const state = loadState();
-  res.json(state);
-});
-
-app.get("/profile", (_req, res) => {
-  const state = loadState();
-  res.json(state.profile);
-});
-
-app.post("/profile", (req, res) => {
-  try {
-    const state = loadState();
-    const { name, language, preferences, importantPeople, goals } = req.body;
-
-    state.profile = {
-      name: typeof name === "string" ? name : state.profile.name,
-      language: typeof language === "string" ? language : state.profile.language,
-      preferences: Array.isArray(preferences) ? preferences : state.profile.preferences,
-      importantPeople: Array.isArray(importantPeople) ? importantPeople : state.profile.importantPeople,
-      goals: Array.isArray(goals) ? goals : state.profile.goals,
-    };
-
-    saveState(state);
-    res.json(state.profile);
-  } catch (error) {
-    console.error("PROFILE SAVE ERROR:", error);
-    res.status(500).json({ error: "Failed to save profile." });
-  }
-});
-
-app.delete("/memory/:createdAt", (req, res) => {
-  try {
-    const state = loadState();
-    const createdAt = decodeURIComponent(req.params.createdAt);
-    const beforeCount = state.memories.length;
-
-    state.memories = state.memories.filter((memory) => memory.createdAt !== createdAt);
-
-    if (state.memories.length === beforeCount) {
-      return res.status(404).json({ error: "Memory not found." });
-    }
-
-    saveState(state);
-    res.json({ success: true, memories: state.memories });
-  } catch (error) {
-    console.error("DELETE MEMORY ERROR:", error);
-    res.status(500).json({ error: "Failed to delete memory." });
-  }
-});
-
-app.post("/memory/clear", (_req, res) => {
-  try {
-    const state = loadState();
-    state.memories = [];
-    saveState(state);
-    res.json({ success: true, memories: state.memories });
-  } catch (error) {
-    console.error("CLEAR MEMORY ERROR:", error);
-    res.status(500).json({ error: "Failed to clear memories." });
-  }
-});
-
-app.post("/reset", (_req, res) => {
-  saveState(defaultState);
-  res.json({ success: true, state: defaultState });
-});
-
 app.post("/chat", async (req, res) => {
   try {
     const {
@@ -573,20 +503,26 @@ app.post("/chat", async (req, res) => {
       dailyCheckInMood,
       dailyCheckInDate,
       dailyCheckInNote,
+      conversationId,
     } = req.body;
 
     if (!message || typeof message !== "string") {
       return res.status(400).json({ error: "Message is required." });
     }
 
-    const state = loadState();
+    const safeConversationId =
+      typeof conversationId === "string" && conversationId.trim().length > 0
+        ? conversationId.trim()
+        : "default";
+
+    const rootState = loadRootState();
+    const state = getConversationState(rootState, safeConversationId);
 
     const tone = analyzeTone(message);
     updateRelationshipFromTone(state, tone);
 
     const messageMemory = extractMemory(message);
     saveMemory(state, messageMemory);
-
     saveCheckInMemoryIfNeeded(state, dailyCheckInMood, dailyCheckInDate, dailyCheckInNote);
 
     const rel = state.relationship;
@@ -609,12 +545,10 @@ app.post("/chat", async (req, res) => {
         : "Custom";
 
     const selectedCustomDescription =
-      typeof companionCustomDescription === "string"
-        ? companionCustomDescription
-        : "";
+      typeof companionCustomDescription === "string" ? companionCustomDescription : "";
 
     if (tone === "rude") {
-      saveState(state);
+      saveRootState(rootState);
 
       const rudeReplyByPreset = {
         luna: "That hurt me. Please don't speak to me like that.",
@@ -636,6 +570,7 @@ app.post("/chat", async (req, res) => {
         relationship: state.relationship,
         memories: state.memories,
         model: MODEL,
+        conversationId: safeConversationId,
       });
     }
 
@@ -693,13 +628,14 @@ ${memorySummary}
       response.output_text?.trim() ||
       "Sorry, I couldn’t respond properly this time.";
 
-    saveState(state);
+    saveRootState(rootState);
 
     res.json({
       reply,
       relationship: state.relationship,
       memories: state.memories,
       model: MODEL,
+      conversationId: safeConversationId,
     });
   } catch (error) {
     console.error("=== BACKEND ERROR ===");
@@ -715,7 +651,20 @@ ${memorySummary}
   }
 });
 
-ensureDataFile();
+app.get("/state/:conversationId", (req, res) => {
+  const rootState = loadRootState();
+  const conversationId = req.params.conversationId || "default";
+  const state = getConversationState(rootState, conversationId);
+  res.json(state);
+});
+
+app.post("/reset/:conversationId", (req, res) => {
+  const rootState = loadRootState();
+  const conversationId = req.params.conversationId || "default";
+  rootState.conversations[conversationId] = structuredClone(defaultConversationState);
+  saveRootState(rootState);
+  res.json({ success: true, conversationId, state: rootState.conversations[conversationId] });
+});
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`Be My AI backend listening on http://0.0.0.0:${port}`);
