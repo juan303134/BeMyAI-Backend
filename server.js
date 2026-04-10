@@ -486,6 +486,14 @@ app.get("/", (_req, res) => {
   });
 });
 
+app.get("/health", (_req, res) => {
+  res.status(200).json({
+    ok: true,
+    service: "be-my-ai-backend",
+    model: MODEL,
+  });
+});
+
 app.get("/state", (_req, res) => {
   const state = loadState();
   res.json(state);
