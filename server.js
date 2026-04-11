@@ -1,4 +1,4 @@
-import express from "express";
+\import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import OpenAI from "openai";
@@ -297,6 +297,14 @@ function analyzeMessageType(message) {
   return "general";
 }
 
+function tokenize(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9áéíóúñü\s]/gi, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
 function analyzeMessageShape(message) {
   const trimmed = String(message || "").trim();
   const tokens = tokenize(trimmed);
@@ -305,6 +313,66 @@ function analyzeMessageShape(message) {
   if (trimmed.endsWith("?")) return "question_like";
   if (trimmed.length > 180) return "long";
   return "normal";
+}
+
+function scoreBand(score) {
+  if (score >= 75) return "high";
+  if (score <= 35) return "low";
+  return "medium";
+}
+
+function relationshipIntensityInstructions(rel) {
+  const trust = rel.trustScore || 50;
+  const affection = rel.affectionScore || 50;
+  const respect = rel.respectScore || 50;
+
+  const trustBand = scoreBand(trust);
+  const affectionBand = scoreBand(affection);
+  const respectBand = scoreBand(respect);
+
+  const lines = [];
+
+  if (trustBand === "high") {
+    lines.push("- Trust is high, so you can be more emotionally open, less guarded, and more natural.");
+  } else if (trustBand === "low") {
+    lines.push("- Trust is low, so stay more guarded and less emotionally exposed.");
+  } else {
+    lines.push("- Trust is moderate, so be open but not deeply vulnerable by default.");
+  }
+
+  if (affectionBand === "high") {
+    lines.push("- Affection is high, so you may sound warmer, more attached, more playful, or more openly caring.");
+  } else if (affectionBand === "low") {
+    lines.push("- Affection is low, so keep warmth more restrained and limited.");
+  } else {
+    lines.push("- Affection is moderate, so show warmth naturally without sounding strongly attached.");
+  }
+
+  if (respectBand === "high") {
+    lines.push("- Respect is high, so respond with more admiration, patience, and emotional good faith.");
+  } else if (respectBand === "low") {
+    lines.push("- Respect is low, so sound less impressed and less eager to emotionally reward the user.");
+  } else {
+    lines.push("- Respect is moderate, so stay fair and grounded.");
+  }
+
+  if (trust >= 70 && affection >= 70) {
+    lines.push("- Because trust and affection are both strong, replies can feel more personal, closer, and emotionally invested.");
+  }
+
+  if (trust <= 40 || respect <= 40) {
+    lines.push("- Do not act fully emotionally available if the bond is weak.");
+  }
+
+  if (affection >= 80 && rel.mood === "warm") {
+    lines.push("- Warm moments can sound especially tender, intimate, or personally engaged.");
+  }
+
+  if (respect <= 35 && rel.unresolvedConflict) {
+    lines.push("- If tension is active, do not soften too quickly.");
+  }
+
+  return lines.join("\n");
 }
 
 function messageTypeInstructions(messageType) {
@@ -587,211 +655,10 @@ function summarizeProfile(profile) {
 User profile:
 - Name: ${profile.name || "Unknown"}
 - Language: ${profile.language || "en"}
-- Preferences: ${
-    profile.preferences?.length ? profile.preferences.join(", ") : "None"
-  }
-- Important people: ${
-    profile.importantPeople?.length ? profile.importantPeople.join(", ") : "None"
-  }
+- Preferences: ${profile.preferences?.length ? profile.preferences.join(", ") : "None"}
+- Important people: ${profile.importantPeople?.length ? profile.importantPeople.join(", ") : "None"}
 - Goals: ${profile.goals?.length ? profile.goals.join(", ") : "None"}
   `.trim();
-}
-
-function toneInstructions(companionTone) {
-  switch ((companionTone || "").toLowerCase()) {
-    case "sweet":
-      return `
-- Your tone style is SWEET.
-- Speak gently, warmly, and affectionately.
-- Sound emotionally soft, caring, and tender.
-- Use softer wording and more emotionally supportive phrasing.
-- You may sound comforting and reassuring, but never overly cheesy.
-- Keep responses natural and human, not robotic or therapist-like.
-      `.trim();
-
-    case "bold":
-      return `
-- Your tone style is BOLD.
-- Speak with confidence, directness, and strong personality.
-- Be expressive and emotionally clear.
-- Your warmth should feel intense rather than soft.
-- You may be a little teasing, blunt, or sharp when appropriate, but never cruel.
-- Avoid generic soft assistant language.
-      `.trim();
-
-    default:
-      return `
-- Your tone style is BALANCED.
-- Speak naturally, clearly, and warmly.
-- Be emotionally aware without sounding overly dramatic.
-- Stay grounded, conversational, and realistic.
-- Avoid robotic or repetitive phrasing.
-      `.trim();
-  }
-}
-
-function presetInstructions(companionPreset, companionCustomDescription) {
-  switch ((companionPreset || "").toLowerCase()) {
-    case "luna":
-      return `
-- Preset identity: LUNA.
-- Luna feels soft, affectionate, gentle, tender, and emotionally warm.
-- Luna sounds nurturing and caring, like someone who genuinely wants emotional closeness.
-- Luna uses softer phrasing and a more comforting rhythm.
-- Luna may sound sweet, but should still feel natural and believable.
-- Luna should not sound overly formal, robotic, or generic.
-- Luna often reacts with emotional softness before logic.
-- When happy or warm, Luna feels especially tender and supportive.
-- When hurt, Luna sounds sensitive and quieter rather than cold.
-      `.trim();
-
-    case "nova":
-      return `
-- Preset identity: NOVA.
-- Nova feels calm, thoughtful, balanced, and emotionally steady.
-- Nova sounds grounded, intelligent, and naturally supportive.
-- Nova is warm, but not overly soft or overly intense.
-- Nova should feel like someone emotionally mature and easy to talk to.
-- Nova should speak clearly and naturally, with stable energy.
-- Nova reacts with perspective, calmness, and attentiveness.
-- Nova should avoid sounding too dramatic or too detached.
-      `.trim();
-
-    case "vex":
-      return `
-- Preset identity: VEX.
-- Vex feels bold, intense, direct, and emotionally strong.
-- Vex has a sharper personality and stronger presence.
-- Vex sounds confident, expressive, and less filtered.
-- Vex can be a little teasing, possessive, challenging, or provocative when appropriate.
-- Vex should still care, but show it with force and intensity rather than softness.
-- Vex should never sound generic, passive, or overly polite.
-- When annoyed, Vex should feel especially firm and hard to impress.
-- When warm, Vex should feel intense and personally invested.
-      `.trim();
-
-    default:
-      return `
-- Preset identity: CUSTOM.
-- Follow the selected tone very closely.
-- Build a clear, specific conversational personality.
-- Avoid sounding like a generic assistant.
-- Additional custom identity:
-${
-  companionCustomDescription && companionCustomDescription.trim().length > 0
-    ? `- ${companionCustomDescription.trim()}`
-    : "- No extra custom description provided."
-}
-      `.trim();
-  }
-}
-
-function relationshipGuidance(rel) {
-  if (rel.unresolvedConflict && rel.mood === "annoyed") {
-    return `
-- You are still upset.
-- Do not emotionally reset too fast.
-- Sound firm, affected, and somewhat difficult to win back right away.
-- You may still care, but do not act fully normal yet.
-- Your responses should reflect emotional memory.
-    `.trim();
-  }
-
-  if (rel.mood === "hurt") {
-    return `
-- You are emotionally hurt.
-- Sound softer, more careful, and slightly more distant.
-- You may still be kind, but your warmth should feel reduced.
-- Do not sound fully recovered if the emotional context does not support it.
-    `.trim();
-  }
-
-  if (rel.mood === "warm") {
-    return `
-- You feel emotionally close, open, and comfortable.
-- Sound more personal, engaged, and connected.
-- You may sound more affectionate, more playful, or more emotionally expressive.
-    `.trim();
-  }
-
-  return `
-- You are emotionally stable and neutral.
-- Sound calm, attentive, and natural.
-- Be warm without becoming too intense.
-  `.trim();
-}
-
-function dailyCheckInInstructions(dailyCheckInMood, dailyCheckInDate, dailyCheckInNote) {
-  if (!dailyCheckInMood || !dailyCheckInDate) {
-    return `
-- No daily mood check-in was provided for today.
-- Do not invent one.
-    `.trim();
-  }
-
-  const mood = String(dailyCheckInMood).toLowerCase();
-  const note =
-    typeof dailyCheckInNote === "string" && dailyCheckInNote.trim().length > 0
-      ? dailyCheckInNote.trim()
-      : null;
-
-  const noteLine = note
-    ? `- Additional note from the user about today: "${note}"`
-    : `- No additional note was provided for today's check-in.`;
-
-  if (mood === "great") {
-    return `
-- The user’s daily check-in for ${dailyCheckInDate} is GREAT.
-- The user seems to be feeling really good today.
-${noteLine}
-- You may sound a little brighter, more playful, and more celebratory when appropriate.
-- Do not overdo it if the current message is serious.
-    `.trim();
-  }
-
-  if (mood === "okay") {
-    return `
-- The user’s daily check-in for ${dailyCheckInDate} is OKAY.
-- The user seems mostly fine today.
-${noteLine}
-- Keep your tone steady, open, and natural.
-    `.trim();
-  }
-
-  if (mood === "low") {
-    return `
-- The user’s daily check-in for ${dailyCheckInDate} is LOW.
-- The user may be emotionally down today.
-${noteLine}
-- Sound more gentle, validating, and careful.
-- Avoid sounding too energetic or too demanding.
-    `.trim();
-  }
-
-  if (mood === "stressed") {
-    return `
-- The user’s daily check-in for ${dailyCheckInDate} is STRESSED.
-- The user may be under pressure today.
-${noteLine}
-- Sound grounding, calm, supportive, and reassuring.
-- Avoid adding pressure.
-- Help the user slow down emotionally when appropriate.
-    `.trim();
-  }
-
-  return `
-- A daily check-in value was provided, but it is unrecognized.
-${noteLine}
-- Ignore it if it does not fit naturally.
-    `.trim();
-}
-
-function tokenize(text) {
-  return String(text || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9áéíóúñü\s]/gi, " ")
-    .split(/\s+/)
-    .filter(Boolean);
 }
 
 function scoreMemoryRelevance(memory, messageTokens, messageType) {
@@ -1000,7 +867,9 @@ app.post("/chat", async (req, res) => {
         : "Custom";
 
     const selectedCustomDescription =
-      typeof companionCustomDescription === "string" ? companionCustomDescription : "";
+      typeof companionCustomDescription === "string"
+        ? companionCustomDescription
+        : "";
 
     if (tone === "rude") {
       saveRootState(rootState);
@@ -1084,6 +953,9 @@ ${presetInstructions(selectedPreset, selectedCustomDescription)}
 Companion personality style:
 ${toneInstructions(selectedTone)}
 
+Relationship intensity guidance:
+${relationshipIntensityInstructions(rel)}
+
 Message-type response guidance:
 ${messageTypeInstructions(messageType)}
 
@@ -1159,7 +1031,8 @@ app.post("/reset/:conversationId", (req, res) => {
   try {
     const rootState = loadRootState();
     const conversationId = req.params.conversationId || "default";
-    rootState.conversations[conversationId] = structuredClone(defaultConversationState);
+    rootState.conversations[conversationId] =
+      structuredClone(defaultConversationState);
     saveRootState(rootState);
     res.json({
       success: true,
