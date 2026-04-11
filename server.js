@@ -172,6 +172,262 @@ function analyzeTone(message) {
   return "neutral";
 }
 
+function analyzeMessageType(message) {
+  const lower = message.toLowerCase().trim();
+
+  const sadnessWords = [
+    "sad",
+    "hurt",
+    "down",
+    "lonely",
+    "empty",
+    "broken",
+    "tired",
+    "depressed",
+    "anxious",
+    "stressed",
+    "overwhelmed",
+    "i feel bad",
+    "i feel horrible",
+    "rough day",
+    "me siento mal",
+    "estoy triste",
+    "me siento solo",
+    "me siento sola",
+    "me siento vacío",
+    "me siento vacio",
+    "estoy estresado",
+    "estoy ansioso",
+  ];
+
+  const flirtWords = [
+    "miss you",
+    "i missed you",
+    "i want you",
+    "i like you",
+    "you like me",
+    "do you like me",
+    "you're cute",
+    "you are cute",
+    "te extraño",
+    "te extrano",
+    "me gustas",
+    "te gusto",
+    "te quiero",
+    "bésame",
+    "besame",
+    "kiss me",
+    "baby",
+    "amor",
+  ];
+
+  const adviceWords = [
+    "what should i do",
+    "what do i do",
+    "should i",
+    "give me advice",
+    "need advice",
+    "help me decide",
+    "qué hago",
+    "que hago",
+    "debería",
+    "deberia",
+    "ayúdame a decidir",
+    "ayudame a decidir",
+  ];
+
+  const confessionWords = [
+    "i need to tell you something",
+    "can i tell you something",
+    "i have to admit",
+    "truth is",
+    "to be honest",
+    "te tengo que decir algo",
+    "te quiero decir algo",
+    "la verdad es que",
+    "tengo que confesarte",
+  ];
+
+  const reassuranceWords = [
+    "do you care",
+    "are you mad at me",
+    "why are you distant",
+    "do you still like me",
+    "why are you acting like that",
+    "estás enojada conmigo",
+    "estas enojada conmigo",
+    "te importo",
+    "por qué estás distante",
+    "por que estas distante",
+  ];
+
+  const questionStarters = [
+    "what",
+    "why",
+    "how",
+    "when",
+    "where",
+    "who",
+    "can you",
+    "do you",
+    "are you",
+    "is it",
+    "should i",
+    "que ",
+    "qué ",
+    "por qué",
+    "por que",
+    "como ",
+    "cómo ",
+    "cuando ",
+    "cuándo ",
+    "donde ",
+    "dónde ",
+  ];
+
+  if (sadnessWords.some((word) => lower.includes(word))) return "emotional_support";
+  if (flirtWords.some((word) => lower.includes(word))) return "flirty";
+  if (adviceWords.some((word) => lower.includes(word))) return "advice";
+  if (confessionWords.some((word) => lower.includes(word))) return "confession";
+  if (reassuranceWords.some((word) => lower.includes(word))) return "reassurance";
+  if (lower.endsWith("?") || questionStarters.some((word) => lower.startsWith(word))) {
+    return "question";
+  }
+
+  return "general";
+}
+
+function analyzeMessageShape(message) {
+  const trimmed = String(message || "").trim();
+  const tokens = tokenize(trimmed);
+
+  if (tokens.length <= 3) return "very_short";
+  if (trimmed.endsWith("?")) return "question_like";
+  if (trimmed.length > 180) return "long";
+  return "normal";
+}
+
+function messageTypeInstructions(messageType) {
+  switch (messageType) {
+    case "emotional_support":
+      return `
+- The user seems emotionally vulnerable or down.
+- Lead with emotional attunement before problem-solving.
+- Validate naturally without sounding like a therapist.
+- Be specific to what they said.
+- Do not jump too fast into advice unless they ask for it.
+      `.trim();
+
+    case "flirty":
+      return `
+- The user is being affectionate, playful, or flirty.
+- You may respond with warmth, chemistry, teasing, or closeness when it fits your preset and current mood.
+- Keep it natural and conversational.
+- Do not suddenly become generic or emotionally flat.
+      `.trim();
+
+    case "advice":
+      return `
+- The user wants guidance or help deciding something.
+- First show that you understand the situation.
+- Then give a clear opinion or direction.
+- Do not be vague if the situation calls for a real take.
+- Keep the response practical and human.
+      `.trim();
+
+    case "confession":
+      return `
+- The user is opening up or confessing something.
+- React like it matters.
+- Sound attentive, emotionally present, and personal.
+- Do not flatten the moment with generic support language.
+      `.trim();
+
+    case "reassurance":
+      return `
+- The user is checking emotional security or closeness.
+- Respond in a way that reflects the current relationship mood.
+- If warm, reassure more openly.
+- If hurt or annoyed, do not reassure too easily; keep emotional continuity.
+      `.trim();
+
+    case "question":
+      return `
+- The user is asking a direct question.
+- Answer the question clearly.
+- You may add personality and warmth, but do not avoid the answer.
+- Do not ramble.
+      `.trim();
+
+    default:
+      return `
+- Treat this as a natural conversational message.
+- React specifically to what the user said.
+- Keep the exchange feeling alive and personal.
+      `.trim();
+  }
+}
+
+function responseLengthInstructions(messageType, messageShape) {
+  if (messageShape === "very_short") {
+    return `
+- Prefer a short, punchy, natural response.
+- Do not over-expand a tiny user message.
+    `.trim();
+  }
+
+  switch (messageType) {
+    case "question":
+      return `
+- Prefer a short-to-medium response.
+- Get to the point clearly.
+      `.trim();
+
+    case "advice":
+      return `
+- Prefer a medium response.
+- Enough depth to be useful, but not too long.
+      `.trim();
+
+    case "emotional_support":
+    case "confession":
+      return `
+- Prefer a medium response with emotional presence.
+- Do not be too short or too clinical.
+      `.trim();
+
+    case "flirty":
+      return `
+- Prefer a short-to-medium response.
+- Keep it snappy, personal, and natural.
+      `.trim();
+
+    default:
+      return `
+- Prefer concise natural responses.
+      `.trim();
+  }
+}
+
+function antiGenericInstructions(message, messageType, messageShape) {
+  return `
+- Do not give a bland generic comfort reply.
+- Do not default to phrases like "I'm here for you", "I understand", or "How are you feeling?" unless they are unusually fitting.
+- Your first sentence should react to the user's exact wording or situation.
+- Mention at least one concrete detail, implication, or emotional angle from the user's message when possible.
+- Avoid repeating the user's words back too literally.
+- Avoid sounding like a therapist script, chatbot template, or journaling coach.
+- If the message is short (${messageShape}), do not over-answer.
+- If the message is direct, be direct back.
+- If the message is emotionally heavy, sound emotionally present, not canned.
+- If the message is playful, allow more personality.
+- If the message is a question, answer before drifting into emotional filler.
+- Vary openings. Do not repeatedly begin with "Hey", "I'm here", "Aww", or "I understand".
+Current user message:
+"""${message}"""
+  `.trim();
+}
+
 function updateRelationshipFromTone(state, tone) {
   const rel = state.relationship;
   rel.lastInteractionTone = tone;
@@ -324,15 +580,6 @@ function saveCheckInMemoryIfNeeded(state, dailyCheckInMood, dailyCheckInDate, da
   if (!memory) return;
   if (hasRecentDuplicateMemory(state, memory.content, memory.type, 12)) return;
   saveMemory(state, memory);
-}
-
-function summarizeMemories(state) {
-  if (state.memories.length === 0) return "No memories yet.";
-
-  return state.memories
-    .slice(0, 8)
-    .map((m, index) => `${index + 1}. [${m.type}] ${m.content}`)
-    .join("\n");
 }
 
 function summarizeProfile(profile) {
@@ -539,7 +786,112 @@ ${noteLine}
     `.trim();
 }
 
-// ROUTES
+function tokenize(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9áéíóúñü\s]/gi, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function scoreMemoryRelevance(memory, messageTokens, messageType) {
+  let score = 0;
+  const content = String(memory.content || "").toLowerCase();
+  const type = String(memory.type || "").toLowerCase();
+
+  for (const token of messageTokens) {
+    if (token.length >= 3 && content.includes(token)) {
+      score += 3;
+    }
+  }
+
+  if (messageType === "emotional_support" && (type === "feeling" || type === "dailycheckin")) {
+    score += 4;
+  }
+
+  if (messageType === "advice" && type === "goal") {
+    score += 4;
+  }
+
+  if (messageType === "flirty" && type === "importantperson") {
+    score += 1;
+  }
+
+  if (
+    type === "preference" &&
+    messageTokens.some((t) => ["like", "love", "favorite", "prefer", "gusta"].includes(t))
+  ) {
+    score += 3;
+  }
+
+  if (
+    type === "importantperson" &&
+    messageTokens.some((t) =>
+      ["mom", "dad", "girlfriend", "boyfriend", "mamá", "mama", "papá", "papa", "novia", "novio"].includes(t)
+    )
+  ) {
+    score += 4;
+  }
+
+  if (
+    type === "goal" &&
+    messageTokens.some((t) => ["goal", "future", "achieve", "plan", "meta", "lograr"].includes(t))
+  ) {
+    score += 4;
+  }
+
+  return score;
+}
+
+function selectRelevantMemories(state, message, messageType, limit = 4) {
+  const tokens = tokenize(message);
+  return state.memories
+    .map((memory) => ({
+      memory,
+      score: scoreMemoryRelevance(memory, tokens, messageType),
+    }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((item) => item.memory);
+}
+
+function summarizeRelevantMemories(memories) {
+  if (!memories.length) return "No directly relevant memories found.";
+  return memories.map((m, i) => `${i + 1}. [${m.type}] ${m.content}`).join("\n");
+}
+
+function relevantProfileHints(profile, message, messageType) {
+  const tokens = tokenize(message);
+  const hints = [];
+
+  if (
+    profile.preferences?.length &&
+    (tokens.some((t) => ["like", "love", "favorite", "prefer", "gusta"].includes(t)) ||
+      messageType === "general")
+  ) {
+    hints.push(`Relevant preferences: ${profile.preferences.slice(0, 5).join(", ")}`);
+  }
+
+  if (
+    profile.importantPeople?.length &&
+    tokens.some((t) =>
+      ["mom", "dad", "girlfriend", "boyfriend", "family", "mamá", "mama", "papá", "papa", "novia", "novio", "familia"].includes(t)
+    )
+  ) {
+    hints.push(`Relevant important people: ${profile.importantPeople.slice(0, 5).join(", ")}`);
+  }
+
+  if (
+    profile.goals?.length &&
+    (messageType === "advice" ||
+      tokens.some((t) => ["goal", "future", "plan", "meta", "career", "achieve", "lograr"].includes(t)))
+  ) {
+    hints.push(`Relevant goals: ${profile.goals.slice(0, 5).join(", ")}`);
+  }
+
+  return hints.length ? hints.join("\n") : "No special profile hint needed right now.";
+}
 
 app.get("/", (_req, res) => {
   res.json({
@@ -577,12 +929,8 @@ app.post("/profile", (req, res) => {
     state.profile = {
       name: typeof name === "string" ? name : state.profile.name,
       language: typeof language === "string" ? language : state.profile.language,
-      preferences: Array.isArray(preferences)
-        ? preferences
-        : state.profile.preferences,
-      importantPeople: Array.isArray(importantPeople)
-        ? importantPeople
-        : state.profile.importantPeople,
+      preferences: Array.isArray(preferences) ? preferences : state.profile.preferences,
+      importantPeople: Array.isArray(importantPeople) ? importantPeople : state.profile.importantPeople,
       goals: Array.isArray(goals) ? goals : state.profile.goals,
     };
 
@@ -621,20 +969,20 @@ app.post("/chat", async (req, res) => {
     const state = getConversationState(rootState, safeConversationId);
 
     const tone = analyzeTone(message);
+    const messageType = analyzeMessageType(message);
+    const messageShape = analyzeMessageShape(message);
+
     updateRelationshipFromTone(state, tone);
 
     const messageMemory = extractMemory(message);
     saveMemory(state, messageMemory);
-    saveCheckInMemoryIfNeeded(
-      state,
-      dailyCheckInMood,
-      dailyCheckInDate,
-      dailyCheckInNote
-    );
+    saveCheckInMemoryIfNeeded(state, dailyCheckInMood, dailyCheckInDate, dailyCheckInNote);
 
     const rel = state.relationship;
-    const memorySummary = summarizeMemories(state);
     const profileSummary = summarizeProfile(state.profile);
+    const selectedRelevantMemories = selectRelevantMemories(state, message, messageType, 4);
+    const relevantMemoriesSummary = summarizeRelevantMemories(selectedRelevantMemories);
+    const profileHints = relevantProfileHints(state.profile, message, messageType);
 
     const selectedName =
       typeof companionName === "string" && companionName.trim().length > 0
@@ -652,9 +1000,7 @@ app.post("/chat", async (req, res) => {
         : "Custom";
 
     const selectedCustomDescription =
-      typeof companionCustomDescription === "string"
-        ? companionCustomDescription
-        : "";
+      typeof companionCustomDescription === "string" ? companionCustomDescription : "";
 
     if (tone === "rude") {
       saveRootState(rootState);
@@ -680,6 +1026,7 @@ app.post("/chat", async (req, res) => {
         memories: state.memories,
         model: MODEL,
         conversationId: safeConversationId,
+        messageType,
       });
     }
 
@@ -714,6 +1061,12 @@ Current relationship state:
 - Recent conflict count: ${rel.recentConflictCount}
 - Last interaction tone: ${rel.lastInteractionTone}
 
+Detected message type:
+- ${messageType}
+
+Detected message shape:
+- ${messageShape}
+
 Behavior rules:
 - Keep emotional continuity across turns.
 - Do not emotionally reset too fast.
@@ -721,6 +1074,9 @@ Behavior rules:
 - Use the user's profile and memories naturally when relevant.
 - Do not randomly mention memory unless it fits.
 - Do not claim to be human, but do act like a companion with emotional consistency.
+- Only mention profile details or memories if they genuinely improve the reply.
+- If a memory is relevant, weave it in naturally instead of announcing "I remember."
+- If no memory is relevant, do not force one.
 
 Preset identity:
 ${presetInstructions(selectedPreset, selectedCustomDescription)}
@@ -728,16 +1084,29 @@ ${presetInstructions(selectedPreset, selectedCustomDescription)}
 Companion personality style:
 ${toneInstructions(selectedTone)}
 
+Message-type response guidance:
+${messageTypeInstructions(messageType)}
+
+Response length guidance:
+${responseLengthInstructions(messageType, messageShape)}
+
+Anti-generic response rules:
+${antiGenericInstructions(message, messageType, messageShape)}
+
 Daily check-in context:
 ${dailyCheckInInstructions(dailyCheckInMood, dailyCheckInDate, dailyCheckInNote)}
 
 Relationship guidance:
 ${relationshipGuidance(rel)}
 
+Full user profile:
 ${profileSummary}
 
-Recent memories:
-${memorySummary}
+Most relevant memories for this message:
+${relevantMemoriesSummary}
+
+Relevant profile hints for this message:
+${profileHints}
     `.trim();
 
     const response = await openai.responses.create({
@@ -758,6 +1127,7 @@ ${memorySummary}
       memories: state.memories,
       model: MODEL,
       conversationId: safeConversationId,
+      messageType,
     });
   } catch (error) {
     console.error("=== BACKEND ERROR ===");
@@ -789,8 +1159,7 @@ app.post("/reset/:conversationId", (req, res) => {
   try {
     const rootState = loadRootState();
     const conversationId = req.params.conversationId || "default";
-    rootState.conversations[conversationId] =
-      structuredClone(defaultConversationState);
+    rootState.conversations[conversationId] = structuredClone(defaultConversationState);
     saveRootState(rootState);
     res.json({
       success: true,
