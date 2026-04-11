@@ -81,9 +81,9 @@ function saveRootState(rootState) {
 }
 
 function normalizeConversationState(state) {
-  if (!state.profile) state.profile = defaultConversationState.profile;
+  if (!state.profile) state.profile = structuredClone(defaultConversationState.profile);
   if (!state.memories) state.memories = [];
-  if (!state.relationship) state.relationship = defaultConversationState.relationship;
+  if (!state.relationship) state.relationship = structuredClone(defaultConversationState.relationship);
 
   state.relationship = {
     ...defaultConversationState.relationship,
@@ -477,6 +477,8 @@ ${noteLine}
     `.trim();
 }
 
+// ROUTES
+
 app.get("/", (_req, res) => {
   res.json({
     status: "Be My AI backend running",
@@ -490,6 +492,40 @@ app.get("/health", (_req, res) => {
     service: "be-my-ai-backend",
     model: MODEL,
   });
+});
+
+app.get("/profile", (_req, res) => {
+  try {
+    const rootState = loadRootState();
+    const state = getConversationState(rootState, "default");
+    res.json(state.profile);
+  } catch (error) {
+    console.error("PROFILE FETCH ERROR:", error);
+    res.status(500).json({ error: "Failed to fetch profile." });
+  }
+});
+
+app.post("/profile", (req, res) => {
+  try {
+    const rootState = loadRootState();
+    const state = getConversationState(rootState, "default");
+
+    const { name, language, preferences, importantPeople, goals } = req.body;
+
+    state.profile = {
+      name: typeof name === "string" ? name : state.profile.name,
+      language: typeof language === "string" ? language : state.profile.language,
+      preferences: Array.isArray(preferences) ? preferences : state.profile.preferences,
+      importantPeople: Array.isArray(importantPeople) ? importantPeople : state.profile.importantPeople,
+      goals: Array.isArray(goals) ? goals : state.profile.goals,
+    };
+
+    saveRootState(rootState);
+    res.json(state.profile);
+  } catch (error) {
+    console.error("PROFILE SAVE ERROR:", error);
+    res.status(500).json({ error: "Failed to save profile." });
+  }
 });
 
 app.post("/chat", async (req, res) => {
@@ -652,19 +688,35 @@ ${memorySummary}
 });
 
 app.get("/state/:conversationId", (req, res) => {
-  const rootState = loadRootState();
-  const conversationId = req.params.conversationId || "default";
-  const state = getConversationState(rootState, conversationId);
-  res.json(state);
+  try {
+    const rootState = loadRootState();
+    const conversationId = req.params.conversationId || "default";
+    const state = getConversationState(rootState, conversationId);
+    res.json(state);
+  } catch (error) {
+    console.error("STATE FETCH ERROR:", error);
+    res.status(500).json({ error: "Failed to fetch state." });
+  }
 });
 
 app.post("/reset/:conversationId", (req, res) => {
-  const rootState = loadRootState();
-  const conversationId = req.params.conversationId || "default";
-  rootState.conversations[conversationId] = structuredClone(defaultConversationState);
-  saveRootState(rootState);
-  res.json({ success: true, conversationId, state: rootState.conversations[conversationId] });
+  try {
+    const rootState = loadRootState();
+    const conversationId = req.params.conversationId || "default";
+    rootState.conversations[conversationId] = structuredClone(defaultConversationState);
+    saveRootState(rootState);
+    res.json({
+      success: true,
+      conversationId,
+      state: rootState.conversations[conversationId],
+    });
+  } catch (error) {
+    console.error("RESET ERROR:", error);
+    res.status(500).json({ error: "Failed to reset conversation." });
+  }
 });
+
+ensureDataFile();
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`Be My AI backend listening on http://0.0.0.0:${port}`);
