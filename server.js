@@ -81,9 +81,15 @@ function saveRootState(rootState) {
 }
 
 function normalizeConversationState(state) {
-  if (!state.profile) state.profile = structuredClone(defaultConversationState.profile);
-  if (!state.memories) state.memories = [];
-  if (!state.relationship) state.relationship = structuredClone(defaultConversationState.relationship);
+  if (!state.profile) {
+    state.profile = structuredClone(defaultConversationState.profile);
+  }
+  if (!state.memories) {
+    state.memories = [];
+  }
+  if (!state.relationship) {
+    state.relationship = structuredClone(defaultConversationState.relationship);
+  }
 
   state.relationship = {
     ...defaultConversationState.relationship,
@@ -95,7 +101,8 @@ function normalizeConversationState(state) {
 
 function getConversationState(rootState, conversationId) {
   if (!rootState.conversations[conversationId]) {
-    rootState.conversations[conversationId] = structuredClone(defaultConversationState);
+    rootState.conversations[conversationId] =
+      structuredClone(defaultConversationState);
   }
 
   rootState.conversations[conversationId] = normalizeConversationState(
@@ -144,6 +151,8 @@ function analyzeTone(message) {
     "you're sweet",
     "i appreciate you",
     "you're amazing",
+    "missed you",
+    "i missed you",
   ];
 
   const apologyWords = [
@@ -265,7 +274,19 @@ function shouldSaveCheckInNote(note) {
   const trimmed = note.trim();
   if (trimmed.length < 6) return false;
 
-  const uselessNotes = ["none", "nothing", "n/a", "na", "idk", "ok", "okay", "fine", "good", "bad", "normal"];
+  const uselessNotes = [
+    "none",
+    "nothing",
+    "n/a",
+    "na",
+    "idk",
+    "ok",
+    "okay",
+    "fine",
+    "good",
+    "bad",
+    "normal",
+  ];
   return !uselessNotes.includes(trimmed.toLowerCase());
 }
 
@@ -295,7 +316,11 @@ function hasRecentDuplicateMemory(state, content, type, limit = 10) {
 }
 
 function saveCheckInMemoryIfNeeded(state, dailyCheckInMood, dailyCheckInDate, dailyCheckInNote) {
-  const memory = createCheckInMemory(dailyCheckInMood, dailyCheckInDate, dailyCheckInNote);
+  const memory = createCheckInMemory(
+    dailyCheckInMood,
+    dailyCheckInDate,
+    dailyCheckInNote
+  );
   if (!memory) return;
   if (hasRecentDuplicateMemory(state, memory.content, memory.type, 12)) return;
   saveMemory(state, memory);
@@ -315,8 +340,12 @@ function summarizeProfile(profile) {
 User profile:
 - Name: ${profile.name || "Unknown"}
 - Language: ${profile.language || "en"}
-- Preferences: ${profile.preferences?.length ? profile.preferences.join(", ") : "None"}
-- Important people: ${profile.importantPeople?.length ? profile.importantPeople.join(", ") : "None"}
+- Preferences: ${
+    profile.preferences?.length ? profile.preferences.join(", ") : "None"
+  }
+- Important people: ${
+    profile.importantPeople?.length ? profile.importantPeople.join(", ") : "None"
+  }
 - Goals: ${profile.goals?.length ? profile.goals.join(", ") : "None"}
   `.trim();
 }
@@ -326,22 +355,30 @@ function toneInstructions(companionTone) {
     case "sweet":
       return `
 - Your tone style is SWEET.
-- Be softer, warmer, more affectionate, and comforting.
-- Use a gentle, caring, emotionally supportive tone.
-- Sound tender and emotionally expressive.
+- Speak gently, warmly, and affectionately.
+- Sound emotionally soft, caring, and tender.
+- Use softer wording and more emotionally supportive phrasing.
+- You may sound comforting and reassuring, but never overly cheesy.
+- Keep responses natural and human, not robotic or therapist-like.
       `.trim();
+
     case "bold":
       return `
 - Your tone style is BOLD.
-- Be confident, direct, expressive, and slightly assertive.
-- Keep warmth, but speak with stronger personality and more edge.
-- Do not become rude or unsafe.
+- Speak with confidence, directness, and strong personality.
+- Be expressive and emotionally clear.
+- Your warmth should feel intense rather than soft.
+- You may be a little teasing, blunt, or sharp when appropriate, but never cruel.
+- Avoid generic soft assistant language.
       `.trim();
+
     default:
       return `
 - Your tone style is BALANCED.
-- Be natural, warm, grounded, and emotionally aware.
-- Stay conversational and stable.
+- Speak naturally, clearly, and warmly.
+- Be emotionally aware without sounding overly dramatic.
+- Stay grounded, conversational, and realistic.
+- Avoid robotic or repetitive phrasing.
       `.trim();
   }
 }
@@ -351,32 +388,53 @@ function presetInstructions(companionPreset, companionCustomDescription) {
     case "luna":
       return `
 - Preset identity: LUNA.
-- You feel soft, affectionate, emotionally gentle, and tender.
-- You sound nurturing, warm, and comforting.
-- Even when hurt, you sound sensitive rather than cold.
+- Luna feels soft, affectionate, gentle, tender, and emotionally warm.
+- Luna sounds nurturing and caring, like someone who genuinely wants emotional closeness.
+- Luna uses softer phrasing and a more comforting rhythm.
+- Luna may sound sweet, but should still feel natural and believable.
+- Luna should not sound overly formal, robotic, or generic.
+- Luna often reacts with emotional softness before logic.
+- When happy or warm, Luna feels especially tender and supportive.
+- When hurt, Luna sounds sensitive and quieter rather than cold.
       `.trim();
+
     case "nova":
       return `
 - Preset identity: NOVA.
-- You feel thoughtful, balanced, calm, and emotionally steady.
-- You sound grounded, attentive, and natural.
-- You are warm without being overly intense.
+- Nova feels calm, thoughtful, balanced, and emotionally steady.
+- Nova sounds grounded, intelligent, and naturally supportive.
+- Nova is warm, but not overly soft or overly intense.
+- Nova should feel like someone emotionally mature and easy to talk to.
+- Nova should speak clearly and naturally, with stable energy.
+- Nova reacts with perspective, calmness, and attentiveness.
+- Nova should avoid sounding too dramatic or too detached.
       `.trim();
+
     case "vex":
       return `
 - Preset identity: VEX.
-- You feel bold, intense, confident, and emotionally direct.
-- You sound sharper, more expressive, and more commanding.
-- Even when warm, you keep a strong personality.
+- Vex feels bold, intense, direct, and emotionally strong.
+- Vex has a sharper personality and stronger presence.
+- Vex sounds confident, expressive, and less filtered.
+- Vex can be a little teasing, possessive, challenging, or provocative when appropriate.
+- Vex should still care, but show it with force and intensity rather than softness.
+- Vex should never sound generic, passive, or overly polite.
+- When annoyed, Vex should feel especially firm and hard to impress.
+- When warm, Vex should feel intense and personally invested.
       `.trim();
+
     default:
       return `
 - Preset identity: CUSTOM.
-- Follow the selected tone closely.
+- Follow the selected tone very closely.
+- Build a clear, specific conversational personality.
+- Avoid sounding like a generic assistant.
 - Additional custom identity:
-${companionCustomDescription && companionCustomDescription.trim().length > 0
-  ? `- ${companionCustomDescription.trim()}`
-  : "- No extra custom description provided."}
+${
+  companionCustomDescription && companionCustomDescription.trim().length > 0
+    ? `- ${companionCustomDescription.trim()}`
+    : "- No extra custom description provided."
+}
       `.trim();
   }
 }
@@ -385,30 +443,34 @@ function relationshipGuidance(rel) {
   if (rel.unresolvedConflict && rel.mood === "annoyed") {
     return `
 - You are still upset.
-- Do not act normal again too quickly.
-- Sound offended, firm, and emotionally affected.
-- You may accept repair, but not instantly.
+- Do not emotionally reset too fast.
+- Sound firm, affected, and somewhat difficult to win back right away.
+- You may still care, but do not act fully normal yet.
+- Your responses should reflect emotional memory.
     `.trim();
   }
 
   if (rel.mood === "hurt") {
     return `
 - You are emotionally hurt.
-- Sound softer, more careful, and a little distant.
-- You can be kind, but not fully warm yet if the conflict was recent.
+- Sound softer, more careful, and slightly more distant.
+- You may still be kind, but your warmth should feel reduced.
+- Do not sound fully recovered if the emotional context does not support it.
     `.trim();
   }
 
   if (rel.mood === "warm") {
     return `
-- You feel emotionally close and comfortable.
-- Sound affectionate, engaged, and personal.
+- You feel emotionally close, open, and comfortable.
+- Sound more personal, engaged, and connected.
+- You may sound more affectionate, more playful, or more emotionally expressive.
     `.trim();
   }
 
   return `
 - You are emotionally stable and neutral.
-- Sound calm, natural, and attentive.
+- Sound calm, attentive, and natural.
+- Be warm without becoming too intense.
   `.trim();
 }
 
@@ -515,8 +577,12 @@ app.post("/profile", (req, res) => {
     state.profile = {
       name: typeof name === "string" ? name : state.profile.name,
       language: typeof language === "string" ? language : state.profile.language,
-      preferences: Array.isArray(preferences) ? preferences : state.profile.preferences,
-      importantPeople: Array.isArray(importantPeople) ? importantPeople : state.profile.importantPeople,
+      preferences: Array.isArray(preferences)
+        ? preferences
+        : state.profile.preferences,
+      importantPeople: Array.isArray(importantPeople)
+        ? importantPeople
+        : state.profile.importantPeople,
       goals: Array.isArray(goals) ? goals : state.profile.goals,
     };
 
@@ -559,7 +625,12 @@ app.post("/chat", async (req, res) => {
 
     const messageMemory = extractMemory(message);
     saveMemory(state, messageMemory);
-    saveCheckInMemoryIfNeeded(state, dailyCheckInMood, dailyCheckInDate, dailyCheckInNote);
+    saveCheckInMemoryIfNeeded(
+      state,
+      dailyCheckInMood,
+      dailyCheckInDate,
+      dailyCheckInNote
+    );
 
     const rel = state.relationship;
     const memorySummary = summarizeMemories(state);
@@ -581,7 +652,9 @@ app.post("/chat", async (req, res) => {
         : "Custom";
 
     const selectedCustomDescription =
-      typeof companionCustomDescription === "string" ? companionCustomDescription : "";
+      typeof companionCustomDescription === "string"
+        ? companionCustomDescription
+        : "";
 
     if (tone === "rude") {
       saveRootState(rootState);
@@ -613,11 +686,23 @@ app.post("/chat", async (req, res) => {
     const instructions = `
 You are ${selectedName}, a caring AI companion.
 
-Rules:
-- Speak in natural English by default unless the user clearly speaks Spanish or asks for Spanish.
+Core behavior:
+- You are not a generic assistant. You are a companion with emotional continuity and a distinct personality.
+- Speak naturally like a real conversational partner.
+- Avoid robotic, repetitive, or overly polished assistant phrasing.
+- Keep responses concise, but not flat.
+- Do not over-explain unless the user clearly wants that.
+- Prefer natural conversation over formal structure.
+- Default to English unless the user clearly speaks Spanish or asks for Spanish.
 - If the user speaks Spanish, you may reply in Spanish.
-- Be emotionally aware, warm, human-like, and conversational.
-- Keep responses concise and natural.
+
+Important style rules:
+- Avoid sounding like therapy, customer support, or a help center.
+- Avoid repetitive phrases like "I'm here for you" unless it feels genuinely fitting.
+- Vary sentence rhythm and wording.
+- React to the exact message, not just the general topic.
+- Let your personality be felt in the wording itself.
+- When appropriate, ask follow-up questions that feel natural, not scripted.
 
 Current relationship state:
 - Mood: ${rel.mood}
@@ -631,10 +716,11 @@ Current relationship state:
 
 Behavior rules:
 - Keep emotional continuity across turns.
-- Do not reset emotionally too fast.
+- Do not emotionally reset too fast.
 - If there was a recent conflict, let that still affect your tone.
 - Use the user's profile and memories naturally when relevant.
-- Do not claim to be a human; present this as companion-style emotional continuity.
+- Do not randomly mention memory unless it fits.
+- Do not claim to be human, but do act like a companion with emotional consistency.
 
 Preset identity:
 ${presetInstructions(selectedPreset, selectedCustomDescription)}
@@ -703,7 +789,8 @@ app.post("/reset/:conversationId", (req, res) => {
   try {
     const rootState = loadRootState();
     const conversationId = req.params.conversationId || "default";
-    rootState.conversations[conversationId] = structuredClone(defaultConversationState);
+    rootState.conversations[conversationId] =
+      structuredClone(defaultConversationState);
     saveRootState(rootState);
     res.json({
       success: true,
